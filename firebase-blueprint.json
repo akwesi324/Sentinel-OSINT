@@ -1,0 +1,193 @@
+{
+  "entities": {
+    "SavedCase": {
+      "title": "SavedCase",
+      "description": "A public law-enforcement notice bookmarked to the user's investigative workspace.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["FBI_WANTED", "INTERPOL_RED"],
+          "description": "Official public registry source"
+        },
+        "externalRef": {
+          "type": "string",
+          "description": "Official record identifier from the public registry"
+        },
+        "title": {
+          "type": "string",
+          "description": "Sanitized notice title"
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "Subjects, nationalities, or brief classification"
+        },
+        "jurisdiction": {
+          "type": "string",
+          "description": "Field office or issuing country code"
+        },
+        "officialUrl": {
+          "type": "string",
+          "description": "Official HTTPS source URL"
+        },
+        "thumbnailUrl": {
+          "type": "string",
+          "description": "Official HTTPS thumbnail URL or empty string"
+        },
+        "summary": {
+          "type": "string",
+          "description": "Sanitized official summary or caution text"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "VERIFIED", "ARCHIVED"],
+          "description": "Case status; ARCHIVED is terminal"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())"
+        }
+      },
+      "required": [
+        "userId",
+        "source",
+        "externalRef",
+        "title",
+        "subtitle",
+        "jurisdiction",
+        "officialUrl",
+        "thumbnailUrl",
+        "summary",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CaseNote": {
+      "title": "CaseNote",
+      "description": "Sanitized OSINT research note with SHA-256 integrity digest.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID"
+        },
+        "caseRef": {
+          "type": "string",
+          "description": "Linked SavedCase ID or GENERAL"
+        },
+        "title": {
+          "type": "string",
+          "description": "Sanitized note title"
+        },
+        "content": {
+          "type": "string",
+          "description": "Sanitized note body"
+        },
+        "classification": {
+          "type": "string",
+          "enum": ["OSINT_LEAD", "LANDMARK_CUE", "COMPLIANCE_CHECK", "GENERAL"],
+          "description": "Note classification"
+        },
+        "integrityDigest": {
+          "type": "string",
+          "description": "64-char hex SHA-256 digest of note content"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())"
+        }
+      },
+      "required": [
+        "userId",
+        "caseRef",
+        "title",
+        "content",
+        "classification",
+        "integrityDigest",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Append-only business accountability audit log entry.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID"
+        },
+        "actionType": {
+          "type": "string",
+          "enum": [
+            "REGISTRY_SEARCH",
+            "CASE_SAVED",
+            "AI_LANDMARK_ANALYSIS",
+            "AI_TEXT_ANALYSIS",
+            "BROWSER_NAVIGATION",
+            "TOR_HANDOFF",
+            "NOTE_CREATED",
+            "SECURITY_CHECK"
+          ],
+          "description": "Categorized user action"
+        },
+        "detail": {
+          "type": "string",
+          "description": "Sanitized action description"
+        },
+        "complianceVerified": {
+          "type": "boolean",
+          "description": "Confirms action passed policy and sanitization gates"
+        },
+        "sha256Chain": {
+          "type": "string",
+          "description": "64-char SHA-256 verification hash"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())"
+        }
+      },
+      "required": [
+        "userId",
+        "actionType",
+        "detail",
+        "complianceVerified",
+        "sha256Chain",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/savedCases/{caseId}": {
+      "schema": { "$ref": "#/entities/SavedCase" },
+      "description": "User-scoped saved public law-enforcement notices"
+    },
+    "/users/{userId}/caseNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/CaseNote" },
+      "description": "User-scoped OSINT research notes"
+    },
+    "/users/{userId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Immutable user-scoped business accountability audit trail"
+    }
+  }
+}

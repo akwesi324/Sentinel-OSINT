@@ -1,0 +1,6 @@
+{
+  "name": "Sentinel OSINT",
+  "description": "Public law-enforcement notices browser, AI landmark & case analysis, hardened privacy WebView with Orbot routing, and business accountability workspace.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

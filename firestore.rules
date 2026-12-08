@@ -1,0 +1,163 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isHttpsOrEmpty(url) {
+      return url is string && url.size() <= 500 && (url == '' || url.matches('^https://.*'));
+    }
+
+    function isSha256Hex(val) {
+      return val is string && val.size() == 64 && val.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidSavedCase(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.source in ['FBI_WANTED', 'INTERPOL_RED'] &&
+             data.externalRef is string && data.externalRef.size() >= 1 && data.externalRef.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.subtitle is string && data.subtitle.size() <= 300 &&
+             data.jurisdiction is string && data.jurisdiction.size() <= 120 &&
+             isHttpsOrEmpty(data.officialUrl) &&
+             isHttpsOrEmpty(data.thumbnailUrl) &&
+             data.summary is string && data.summary.size() <= 2000 &&
+             data.status in ['ACTIVE', 'VERIFIED', 'ARCHIVED'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCaseNote(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.caseRef is string && data.caseRef.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 4000 &&
+             data.classification in ['OSINT_LEAD', 'LANDMARK_CUE', 'COMPLIANCE_CHECK', 'GENERAL'] &&
+             isSha256Hex(data.integrityDigest) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAuditLog(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.actionType in [
+               'REGISTRY_SEARCH',
+               'CASE_SAVED',
+               'AI_LANDMARK_ANALYSIS',
+               'AI_TEXT_ANALYSIS',
+               'BROWSER_NAVIGATION',
+               'TOR_HANDOFF',
+               'NOTE_CREATED',
+               'SECURITY_CHECK'
+             ] &&
+             data.detail is string && data.detail.size() >= 1 && data.detail.size() <= 500 &&
+             data.complianceVerified is bool && data.complianceVerified == true &&
+             isSha256Hex(data.sha256Chain) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    match /users/{userId}/savedCases/{caseId} {
+      allow get: if isOwner(userId) && isValidId(caseId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(caseId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'source', 'externalRef', 'title', 'subtitle',
+                         'jurisdiction', 'officialUrl', 'thumbnailUrl', 'summary',
+                         'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'source', 'externalRef', 'title', 'subtitle',
+                         'jurisdiction', 'officialUrl', 'thumbnailUrl', 'summary',
+                         'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidSavedCase(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(caseId) &&
+                       isValidSavedCase(incoming(), userId) &&
+                       existing().status != 'ARCHIVED' &&
+                       incoming().userId == existing().userId &&
+                       incoming().source == existing().source &&
+                       incoming().externalRef == existing().externalRef &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'subtitle', 'jurisdiction', 'officialUrl',
+                         'thumbnailUrl', 'summary', 'status', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(caseId);
+    }
+
+    match /users/{userId}/caseNotes/{noteId} {
+      allow get: if isOwner(userId) && isValidId(noteId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(noteId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'caseRef', 'title', 'content',
+                         'classification', 'integrityDigest', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'caseRef', 'title', 'content',
+                         'classification', 'integrityDigest', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCaseNote(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(noteId) &&
+                       isValidCaseNote(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'caseRef', 'title', 'content', 'classification',
+                         'integrityDigest', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(noteId);
+    }
+
+    match /users/{userId}/auditLogs/{logId} {
+      allow get: if isOwner(userId) && isValidId(logId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(logId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'actionType', 'detail',
+                         'complianceVerified', 'sha256Chain', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'actionType', 'detail',
+                         'complianceVerified', 'sha256Chain', 'createdAt'
+                       ]) &&
+                       isValidAuditLog(incoming(), userId);
+
+      allow update, delete: if false;
+    }
+  }
+}
